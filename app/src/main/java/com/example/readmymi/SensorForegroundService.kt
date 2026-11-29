@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 import com.example.readmymi.data.SensorDatabase
 import com.example.readmymi.data.SensorEntity
+import com.example.readmymi.widget.WidgetUpdater
 
 class SensorForegroundService : Service() {
 
@@ -112,6 +113,7 @@ class SensorForegroundService : Service() {
             isServiceRunning = false
             isServiceRunningFlow.value = false
             serviceStatus.value = "Stopped"
+            WidgetUpdater.requestUpdate(this, force = true)
             scanLoopJob?.cancel()
             scanLoopJob = null
             collectJob?.cancel()
@@ -133,6 +135,7 @@ class SensorForegroundService : Service() {
                 isServiceRunning = true
                 isServiceRunningFlow.value = true
                 startForegroundService()
+                WidgetUpdater.requestUpdate(this, force = true)
                 scanLoopJob?.cancel()
                 scanLoopJob = serviceScope.launch {
                     runServiceLoop()
@@ -479,6 +482,7 @@ class SensorForegroundService : Service() {
         
         updateLiveNotification(data)
         throttleSaveToDb(data)
+        WidgetUpdater.requestUpdate(this)
     }
 
     private fun updateLastPublish(mac: String) {

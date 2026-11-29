@@ -9,6 +9,7 @@ import com.example.readmymi.data.SensorDatabase
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import com.example.readmymi.data.SensorEntity
+import com.example.readmymi.widget.WidgetUpdater
 
 private fun SensorEntity.toSensorData() = SensorData(
     macAddress = macAddress,
@@ -81,6 +82,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (mac != _lastMac.value) {
             _lastMac.value = mac
             prefs.lastMac = mac
+            WidgetUpdater.requestUpdate(context, force = true)
         }
     }
 
@@ -89,6 +91,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.lastMac = ""
         SensorForegroundService.liveSensorData.value = null
         SensorForegroundService.discoveredDevices.value = emptyMap()
+        WidgetUpdater.requestUpdate(context, force = true)
     }
 
     fun startService() {

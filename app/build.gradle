@@ -89,6 +89,9 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7"
     implementation "androidx.compose.material:material-icons-extended"
 
+    // Glance: Compose-based home screen widgets with Material You dynamic color
+    implementation 'androidx.glance:glance-appwidget:1.2.0'
+
     // Room
     def room_version = "2.8.5"
     implementation "androidx.room:room-runtime:$room_version"

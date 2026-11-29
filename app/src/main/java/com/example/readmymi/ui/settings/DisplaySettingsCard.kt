@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.readmymi.PrefsManager
 import com.example.readmymi.ui.DropdownSelector
 import com.example.readmymi.ui.SettingsCard
+import com.example.readmymi.widget.WidgetUpdater
 
 /** Display card: temperature unit + ongoing-notification toggle. */
 @Composable
@@ -36,6 +37,7 @@ fun DisplaySettingsCard(
                 prefs.tempUnit = u
                 onTempUnitChange(u)
                 updateServiceNotificationIfRunning(context)
+                WidgetUpdater.requestUpdate(context, force = true)
             }
         )
         SwitchRow(

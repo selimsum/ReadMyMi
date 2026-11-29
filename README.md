@@ -22,6 +22,7 @@ It runs passively as a foreground service to provide real-time updates and histo
   - **ATC** (Custom custom firmware formats for Mijia LYWSD03MMC sensors, e.g., puzankov/atc1441)
   - **Xiaomi Mijia** (Standard advertising payloads for temperature/humidity/battery)
 - 📊 **Rich Dashboard:** Historical temperature and humidity trend charts (via HelloCharts).
+- 🧱 **Home Screen Widgets:** Two Material You widgets built with Jetpack Glance — a resizable *Sensor reading* widget (2x2 → 4x4) and a *24-hour trend* widget (4x2+) with a temperature sparkline. Both follow dynamic color and dark theme, and refresh as readings arrive.
 - 💾 **Local History:** Fully local database storage powered by **Room DB** so your environmental history never leaves your device.
 - ⏳ **Direct History Downloading:** Remotely fetch stored logs directly from compatible custom BLE sensors.
 - ⚙️ **Customizable Settings:** Define time filters, temperature units (Celsius/Fahrenheit), view sensor connection states, and clear caches.
