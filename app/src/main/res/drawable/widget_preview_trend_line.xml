@@ -1,12 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Smooth sample curve for the static trend preview. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="200dp"
     android:height="40dp"
     android:viewportWidth="200"
     android:viewportHeight="40">
+
     <path
-        android:pathData="M0,30 L25,26 L50,28 L75,18 L100,21 L125,12 L150,16 L175,8 L200,11"
+        android:fillAlpha="0.18"
+        android:fillColor="@color/widget_primary"
+        android:pathData="M4,30 C24,30 30,12 50,14 C70,16 78,26 98,22 C118,18 126,6 146,10 C166,14 176,20 196,8 L196,38 L4,38 Z" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M4,30 C24,30 30,12 50,14 C70,16 78,26 98,22 C118,18 126,6 146,10 C166,14 176,20 196,8"
         android:strokeColor="@color/widget_primary"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="2.5" />
+        android:strokeWidth="2" />
+
+    <path
+        android:fillColor="@color/widget_primary"
+        android:pathData="M193,8 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
 </vector>

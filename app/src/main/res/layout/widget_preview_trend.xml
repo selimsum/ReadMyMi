@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Static preview shown in the widget picker; the live widget is rendered by Glance. -->
+<!-- Static picker preview matching the tall TrendWidget layout. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/widget_surface"
+    android:background="@drawable/widget_glass_panel"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="18dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,94 +13,125 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <ImageView
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:contentDescription="@null"
-            android:src="@drawable/widget_status_dot" />
+        <View
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:background="@drawable/widget_status_dot" />
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="7dp"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="@string/widget_preview_device"
-            android:textColor="@color/widget_on_surface"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="@color/widget_on_surface_variant"
+            android:textSize="12sp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:maxLines="1"
             android:text="@string/widget_trend_window"
             android:textColor="@color/widget_on_surface_variant"
             android:textSize="11sp" />
     </LinearLayout>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="10dp" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/widget_preview_temperature"
             android:textColor="@color/widget_on_surface"
-            android:textSize="32sp"
+            android:textSize="34sp"
             android:textStyle="bold" />
 
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:text="@string/widget_preview_unit"
+            android:textColor="@color/widget_on_surface_variant"
+            android:textSize="13sp" />
+
         <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:contentDescription="@null"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:contentDescription="@string/widget_preview_humidity"
             android:src="@drawable/ic_widget_humidity"
             android:tint="@color/widget_primary" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="5dp"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
             android:text="@string/widget_preview_humidity"
             android:textColor="@color/widget_on_surface"
             android:textSize="14sp" />
 
+        <View
+            android:layout_width="1dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:background="@color/widget_hairline" />
+
         <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_marginStart="14dp"
-            android:contentDescription="@null"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:contentDescription="@string/widget_preview_battery"
             android:src="@drawable/ic_widget_battery"
             android:tint="@color/widget_on_surface_variant" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="5dp"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
             android:text="@string/widget_preview_battery"
             android:textColor="@color/widget_on_surface"
             android:textSize="14sp" />
     </LinearLayout>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="10dp" />
+
     <ImageView
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
         android:layout_weight="1"
-        android:contentDescription="@null"
+        android:contentDescription="@string/widget_trend_chart_description"
         android:scaleType="fitXY"
         android:src="@drawable/widget_preview_trend_line" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="8dp" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:maxLines="1"
         android:text="@string/widget_preview_status"
         android:textColor="@color/widget_on_surface_variant"
         android:textSize="11sp" />

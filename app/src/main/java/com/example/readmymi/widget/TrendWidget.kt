@@ -15,14 +15,10 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
-import androidx.glance.action.actionStartActivity
-import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -32,15 +28,13 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
-import androidx.glance.layout.padding
 import androidx.glance.layout.width
-import com.example.readmymi.MainActivity
 import com.example.readmymi.R
 import kotlin.math.roundToInt
 
 /**
- * Reading + 24-hour temperature trend. Intended for 4x2 and larger; the chart
- * height and footer grow with the available space.
+ * Reading + 24-hour temperature trend on a translucent glass panel. Intended for
+ * 4x2 and larger; the chart height and footer grow with the available space.
  */
 class TrendWidget : GlanceAppWidget(errorUiLayout = R.layout.widget_loading) {
 
@@ -70,21 +64,24 @@ private fun TrendWidgetContent(snapshot: WidgetSnapshot) {
     val size = LocalSize.current
     val reading = snapshot.reading
     val short = size.height < 150.dp
-    val contentPadding = if (short) 12.dp else 16.dp
+    val contentPadding = if (short) 14.dp else 18.dp
+    val gap = when {
+        short -> 4.dp
+        size.height < 220.dp -> 8.dp
+        else -> 10.dp
+    }
     val chartHeight = when {
-        short -> 30.dp
+        short -> 24.dp
         size.height >= 220.dp -> 92.dp
-        else -> 56.dp
+        else -> 48.dp
+    }
+    val temperatureSize = when {
+        short -> if (size.width >= 250.dp) 28.sp else 24.sp
+        size.height >= 220.dp -> 34.sp
+        else -> 30.sp
     }
 
-    Box(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .appWidgetBackground()
-            .background(GlanceTheme.colors.widgetBackground)
-            .padding(contentPadding)
-            .clickable(actionStartActivity(MainActivity::class.java)),
-    ) {
+    GlassPanel(contentPadding) {
         if (reading == null) {
             EmptyState(
                 title = context.getString(R.string.widget_no_sensor),
@@ -98,7 +95,7 @@ private fun TrendWidgetContent(snapshot: WidgetSnapshot) {
                 DeviceNameRow(reading.displayName(), reading.isOnline) {
                     Caption(context.getString(R.string.widget_trend_window))
                 }
-                Spacer(GlanceModifier.height(if (short) 4.dp else 8.dp))
+                Spacer(GlanceModifier.height(gap))
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -107,14 +104,16 @@ private fun TrendWidgetContent(snapshot: WidgetSnapshot) {
                         TemperatureValue(
                             celsius = reading.temperatureC,
                             unit = snapshot.tempUnit,
-                            fontSize = if (short) 26.sp else 32.sp,
+                            fontSize = temperatureSize,
                         )
                     }
                     HumidityMetric(reading.humidity, valueSize = 14.sp)
-                    Spacer(GlanceModifier.width(14.dp))
+                    Spacer(GlanceModifier.width(12.dp))
+                    VerticalRule()
+                    Spacer(GlanceModifier.width(12.dp))
                     BatteryMetric(reading.battery, valueSize = 14.sp)
                 }
-                Spacer(GlanceModifier.height(if (short) 4.dp else 8.dp))
+                Spacer(GlanceModifier.height(gap))
                 TrendChart(snapshot, chartHeight, contentPadding)
                 if (!short) {
                     Spacer(GlanceModifier.height(8.dp))
@@ -145,8 +144,8 @@ private fun TrendChart(snapshot: WidgetSnapshot, chartHeight: Dp, contentPadding
     val widthPx = ((size.width - contentPadding * 2).value * density).roundToInt()
     val heightPx = (chartHeight.value * density).roundToInt()
     val lineColor = GlanceTheme.colors.primary.getColor(context).toArgb()
-    val fillColor = (lineColor and 0x00FFFFFF) or 0x40000000
-    val gridColor = (GlanceTheme.colors.outline.getColor(context).toArgb() and 0x00FFFFFF) or 0x33000000
+    val fillColor = (lineColor and 0x00FFFFFF) or 0x4D000000
+    val gridColor = (GlanceTheme.colors.outline.getColor(context).toArgb() and 0x00FFFFFF) or 0x1F000000
 
     val bitmap = remember(values, widthPx, heightPx, lineColor) {
         SparklineRenderer.render(values, widthPx, heightPx, density, lineColor, fillColor, gridColor)

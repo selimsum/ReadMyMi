@@ -3,9 +3,9 @@
 
     <!-- App widgets -->
     <string name="widget_sensor_label">Sensor reading</string>
-    <string name="widget_sensor_description">Current temperature, humidity and battery for the selected sensor.</string>
+    <string name="widget_sensor_description">Translucent glass panel with the current temperature, humidity and battery for the selected sensor.</string>
     <string name="widget_trend_label">24-hour trend</string>
-    <string name="widget_trend_description">Current reading for the selected sensor with a 24-hour temperature trend.</string>
+    <string name="widget_trend_description">Translucent glass panel with the current reading and a 24-hour temperature trend.</string>
     <string name="widget_trend_window">24h</string>
     <string name="widget_trend_chart_description">Temperature over the last 24 hours</string>
     <string name="widget_no_sensor">No sensor selected</string>
@@ -15,6 +15,9 @@
     <string name="widget_status_online">Live · updated %1$s</string>
     <string name="widget_status_offline">Sensor offline · updated %1$s</string>
     <string name="widget_status_scanner_off">Scanner stopped · updated %1$s</string>
+    <string name="widget_state_online">Live</string>
+    <string name="widget_state_offline">Offline</string>
+    <string name="widget_state_scanner_off">Stopped</string>
 
     <!-- Static widget picker previews -->
     <string name="widget_preview_device">Living Room</string>
@@ -23,4 +26,5 @@
     <string name="widget_preview_humidity">48%</string>
     <string name="widget_preview_battery">87%</string>
     <string name="widget_preview_status">Live · updated 2m ago</string>
+    <string name="widget_preview_state">Live</string>
 </resources>

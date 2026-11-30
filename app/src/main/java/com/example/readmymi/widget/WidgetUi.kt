@@ -2,6 +2,7 @@ package com.example.readmymi.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -11,6 +12,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -21,6 +23,7 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
@@ -68,13 +71,39 @@ internal suspend fun loadSnapshot(context: Context, includeTrend: Boolean): Widg
         }
 
 @Composable
-internal fun StatusDot(online: Boolean) {
+internal fun StatusDot(online: Boolean, size: Dp = 8.dp) {
     Box(
         modifier = GlanceModifier
-            .size(8.dp)
+            .size(size)
             .background(if (online) GlanceTheme.colors.primary else GlanceTheme.colors.error)
-            .cornerRadius(4.dp),
+            .cornerRadius(size / 2),
     ) {}
+}
+
+/** Quiet state chip for layouts wide enough to spell the state out. */
+@Composable
+internal fun StatusPill(online: Boolean, label: String) {
+    val context = LocalContext.current
+    val tint = if (online) GlanceTheme.colors.primary else GlanceTheme.colors.error
+    val fill = remember(context) {
+        Glass.translucent(context, R.color.widget_on_surface, dayAlpha = 0.07f, nightAlpha = 0.12f)
+    }
+    Box(
+        modifier = GlanceModifier
+            .cornerRadius(10.dp)
+            .background(fill)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusDot(online, size = 6.dp)
+            Spacer(GlanceModifier.width(5.dp))
+            Text(
+                text = label,
+                style = TextStyle(color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 @Composable
@@ -83,14 +112,14 @@ internal fun DeviceNameRow(name: String, online: Boolean, trailing: (@Composable
         modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusDot(online)
-        Spacer(GlanceModifier.width(8.dp))
+        StatusDot(online, size = 7.dp)
+        Spacer(GlanceModifier.width(7.dp))
         Text(
             text = name,
             modifier = GlanceModifier.defaultWeight(),
             style = TextStyle(
-                color = GlanceTheme.colors.onSurface,
-                fontSize = 13.sp,
+                color = GlanceTheme.colors.onSurfaceVariant,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             ),
             maxLines = 1,
@@ -114,12 +143,12 @@ internal fun TemperatureValue(celsius: Float, unit: String, fontSize: TextUnit) 
             ),
             maxLines = 1,
         )
-        Spacer(GlanceModifier.width(2.dp))
+        Spacer(GlanceModifier.width(3.dp))
         Text(
             text = WidgetFormat.unitLabel(unit),
             style = TextStyle(
                 color = GlanceTheme.colors.onSurfaceVariant,
-                fontSize = (fontSize.value / 2.4f).coerceAtLeast(11f).sp,
+                fontSize = (fontSize.value / 2.7f).coerceAtLeast(11f).sp,
                 fontWeight = FontWeight.Medium,
             ),
             maxLines = 1,
@@ -133,7 +162,7 @@ internal fun Metric(
     value: String,
     contentDescription: String,
     tint: ColorProvider,
-    iconSize: Dp = 16.dp,
+    iconSize: Dp = 15.dp,
     valueSize: TextUnit = 13.sp,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -143,7 +172,7 @@ internal fun Metric(
             modifier = GlanceModifier.size(iconSize),
             colorFilter = ColorFilter.tint(tint),
         )
-        Spacer(GlanceModifier.width(6.dp))
+        Spacer(GlanceModifier.width(5.dp))
         Text(
             text = value,
             style = TextStyle(
@@ -157,7 +186,7 @@ internal fun Metric(
 }
 
 @Composable
-internal fun HumidityMetric(humidity: Float, iconSize: Dp = 16.dp, valueSize: TextUnit = 13.sp) {
+internal fun HumidityMetric(humidity: Float, iconSize: Dp = 15.dp, valueSize: TextUnit = 13.sp) {
     Metric(
         iconRes = R.drawable.ic_widget_humidity,
         value = WidgetFormat.humidity(humidity),
@@ -169,7 +198,7 @@ internal fun HumidityMetric(humidity: Float, iconSize: Dp = 16.dp, valueSize: Te
 }
 
 @Composable
-internal fun BatteryMetric(battery: Int, iconSize: Dp = 16.dp, valueSize: TextUnit = 13.sp) {
+internal fun BatteryMetric(battery: Int, iconSize: Dp = 15.dp, valueSize: TextUnit = 13.sp) {
     Metric(
         iconRes = R.drawable.ic_widget_battery,
         value = WidgetFormat.battery(battery),
@@ -193,12 +222,12 @@ internal fun Caption(text: String) {
 }
 
 @Composable
-internal fun HorizontalRule() {
+internal fun VerticalRule(height: Dp = 14.dp) {
     Box(
         modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(GlanceTheme.colors.outline),
+            .width(1.dp)
+            .height(height)
+            .background(Glass.hairline()),
     ) {}
 }
 
@@ -212,7 +241,7 @@ internal fun EmptyState(title: String, message: String) {
         Image(
             provider = ImageProvider(R.drawable.ic_app_logo_png),
             contentDescription = null,
-            modifier = GlanceModifier.size(28.dp),
+            modifier = GlanceModifier.size(26.dp),
         )
         Spacer(GlanceModifier.height(8.dp))
         Text(
@@ -225,7 +254,7 @@ internal fun EmptyState(title: String, message: String) {
             ),
             maxLines = 2,
         )
-        Spacer(GlanceModifier.height(2.dp))
+        Spacer(GlanceModifier.height(3.dp))
         Text(
             text = message,
             style = TextStyle(
@@ -246,4 +275,11 @@ internal fun statusLine(context: Context, reading: WidgetReading): String {
         reading.isOnline -> context.getString(R.string.widget_status_online, age)
         else -> context.getString(R.string.widget_status_offline, age)
     }
+}
+
+/** Short state word for the chip, without the freshness suffix. */
+internal fun stateLabel(context: Context, reading: WidgetReading): String = when {
+    !reading.isScannerRunning -> context.getString(R.string.widget_state_scanner_off)
+    reading.isOnline -> context.getString(R.string.widget_state_online)
+    else -> context.getString(R.string.widget_state_offline)
 }
