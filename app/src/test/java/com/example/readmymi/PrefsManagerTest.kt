@@ -177,4 +177,40 @@ class PrefsManagerTest {
         verify(editor).putBoolean("has_completed_onboarding", true)
         verify(editor).apply()
     }
+
+    @Test
+    fun `mqtt settings defaults match expected safe values`() {
+        whenever(sharedPreferences.getBoolean(eq("mqtt_enabled"), eq(false))).thenReturn(false)
+        whenever(sharedPreferences.getBoolean(eq("mqtt_consent_granted"), eq(false))).thenReturn(false)
+        whenever(sharedPreferences.getInt(eq("mqtt_port"), eq(8883))).thenReturn(8883)
+        whenever(sharedPreferences.getString(eq("mqtt_topic_prefix"), eq("readmymi"))).thenReturn("readmymi")
+        whenever(sharedPreferences.getInt(eq("mqtt_publish_interval_seconds"), eq(60))).thenReturn(60)
+        whenever(sharedPreferences.getString(eq("mqtt_trust_mode"), eq("system"))).thenReturn("system")
+
+        assertEquals(false, prefsManager.mqttEnabled)
+        assertEquals(false, prefsManager.mqttConsentGranted)
+        assertEquals(8883, prefsManager.mqttPort)
+        assertEquals("readmymi", prefsManager.mqttTopicPrefix)
+        assertEquals(60, prefsManager.mqttPublishIntervalSeconds)
+        assertEquals("system", prefsManager.mqttTrustMode)
+    }
+
+    @Test
+    fun `mqtt settings setters persist trimmed non-sensitive values`() {
+        prefsManager.mqttEnabled = true
+        prefsManager.mqttConsentGranted = true
+        prefsManager.mqttHost = " broker.emqx.io "
+        prefsManager.mqttPort = 8883
+        prefsManager.mqttTopicPrefix = " custom "
+        prefsManager.mqttPublishIntervalSeconds = 120
+        prefsManager.mqttTrustMode = "custom_ca"
+
+        verify(editor).putBoolean("mqtt_enabled", true)
+        verify(editor).putBoolean("mqtt_consent_granted", true)
+        verify(editor).putString("mqtt_host", "broker.emqx.io")
+        verify(editor).putInt("mqtt_port", 8883)
+        verify(editor).putString("mqtt_topic_prefix", "custom")
+        verify(editor).putInt("mqtt_publish_interval_seconds", 120)
+        verify(editor).putString("mqtt_trust_mode", "custom_ca")
+    }
 }

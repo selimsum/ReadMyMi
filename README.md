@@ -23,7 +23,8 @@ It runs passively as a foreground service to provide real-time updates and histo
   - **Xiaomi Mijia** (Standard advertising payloads for temperature/humidity/battery)
 - 📊 **Rich Dashboard:** Historical temperature and humidity trend charts (via HelloCharts).
 - 🧱 **Home Screen Widgets:** Two Material You widgets built with Jetpack Glance — a resizable *Sensor reading* widget (2x2 → 4x4) and a *24-hour trend* widget (4x2+) with a temperature sparkline. Both follow dynamic color and dark theme, and refresh as readings arrive.
-- 💾 **Local History:** Fully local database storage powered by **Room DB** so your environmental history never leaves your device.
+- 💾 **Local History:** Offline-first local database storage powered by **Room DB** so your environmental history stays on your device by default.
+- ☁️ **Optional MQTT Publishing (Opt-In):** Publish live thermometer readings and offline backfills over TLS (`mqtts`, port 8883) to an EMQX Cloud Serverless or compatible MQTT broker. Off by default, requires explicit user consent, stores credentials in Android Keystore-encrypted storage, and buffers unsent readings in a Room outbox during outages.
 - ⏳ **Direct History Downloading:** Remotely fetch stored logs directly from compatible custom BLE sensors.
 - ⚙️ **Customizable Settings:** Define time filters, temperature units (Celsius/Fahrenheit), view sensor connection states, and clear caches.
 
@@ -77,7 +78,8 @@ ReadMyMi/
 │   ├── src/
 │   │   ├── main/
 │   │   │   ├── java/com/example/readmymi/
-│   │   │   │   ├── data/                 # Database entities and DAOs (Room)
+│   │   │   │   ├── data/                 # Database entities, outbox, and DAOs (Room)
+│   │   │   │   ├── mqtt/                 # Optional TLS MQTT publisher, Keystore store, backoff, serializer
 │   │   │   │   ├── ui/                   # Jetpack Compose screens (Dashboard, Settings, History)
 │   │   │   │   ├── MainActivity.kt       # Application entry point
 │   │   │   │   ├── MainViewModel.kt      # State management and service controls
@@ -150,13 +152,38 @@ You can bump the version and trigger a release with one command:
 
 ## 🔐 Permissions & Privacy
 
-ReadMyMi requests only what BLE scanning actually needs:
+ReadMyMi runs **offline-first by default**. When optional MQTT publishing is disabled (the default), no network connections are made and all readings stay strictly on your device in Room.
+
+Permissions declared in `AndroidManifest.xml`:
 
 - `BLUETOOTH_SCAN` (declared `neverForLocation`) and `BLUETOOTH_CONNECT` — discover and read sensor advertisements. No location permission is requested or required.
 - `POST_NOTIFICATIONS` — ongoing scanner status and threshold alerts.
-- `FOREGROUND_SERVICE` with the `connectedDevice` type — keeps the scanner running in the background.
+- `FOREGROUND_SERVICE` with the `connectedDevice` type — keeps the scanner (and optional MQTT client) running reliably in the background.
+- `INTERNET` and `ACCESS_NETWORK_STATE` — used **only** when you explicitly opt in and enable MQTT publishing in Settings to connect over TLS (`mqtts`, port 8883) to your configured broker and detect connectivity changes.
+- `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` — optional user-initiated exemption from Android Doze so 24/7 background MQTT keepalive is not throttled.
 
-There is **no `INTERNET` permission**: readings are stored locally in Room and never leave your device.
+### MQTT Security & Credentials
+
+- **Explicit Opt-In:** MQTT publishing is disabled by default and requires explicit user consent during onboarding or before enabling in Settings.
+- **Encrypted Credentials:** Broker username, password, and any custom CA certificate PEM are encrypted at rest with **Android Keystore** (AES-256-GCM) in a dedicated preferences file excluded from Android Auto Backup (`ReadMyMiMqttSecrets`), and are never logged.
+- **TLS 1.2 / 1.3:** Connects over `ssl://` (port 8883) with hostname verification enabled, supporting system CAs or an imported/pasted X.509 CA PEM bundle.
+
+### MQTT Wire Contract
+
+Default topic prefix: `readmymi` (configurable). `<MAC>` is uppercase, colon-separated (e.g. `AA:BB:CC:DD:EE:FF`).
+
+1. `readmymi/<MAC>/state` — QoS 1, `retained = true` (throttled ~1/min/device, never publishes cached/old readings):
+   ```json
+   {"mac":"AA:BB:CC:DD:EE:FF","temp_c":22.35,"hum":43.2,"batt":87,"ts":1733760000000,"cached":false}
+   ```
+2. `readmymi/<MAC>/history` — QoS 1, `retained = false` (chronological backfill after outages, chunked under 1 MB):
+   ```json
+   [{"ts":1733760000000,"temp_c":22.35,"hum":43.2,"batt":87}]
+   ```
+3. `readmymi/status` — QoS 1, `retained = true`:
+   - On connect: `{"online":true,"ts":1733760000000}`
+   - Last Will & Testament (unexpected disconnect): `{"online":false,"ts":1733760000000,"lwt":true}`
+   - Clean disconnect: `{"online":false,"ts":1733760000000}`
 
 ---
 

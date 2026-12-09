@@ -26,6 +26,7 @@ import com.example.readmymi.ui.settings.DataSettingsCard
 import com.example.readmymi.ui.settings.DeviceCard
 import com.example.readmymi.ui.settings.DiagnosticsCard
 import com.example.readmymi.ui.settings.DisplaySettingsCard
+import com.example.readmymi.ui.settings.MqttSettingsCard
 import com.example.readmymi.ui.settings.ScanSettingsCard
 import com.example.readmymi.ui.settings.ServiceCard
 
@@ -88,6 +89,7 @@ fun SettingsScreen(
             }
             item { AlertSettingsCard(prefs = prefs, tempUnit = tempUnit) }
             item { DataSettingsCard(prefs) }
+            item { MqttSettingsCard(prefs) }
             item { DiagnosticsCard(prefs, lastMac) }
             item {
                 ServiceCard(

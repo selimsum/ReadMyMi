@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -17,11 +18,25 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+import com.example.readmymi.data.MqttOutboxEntity
 import com.example.readmymi.data.SensorDatabase
 import com.example.readmymi.data.SensorEntity
+import com.example.readmymi.mqtt.AndroidMqttNetworkMonitor
+import com.example.readmymi.mqtt.MqttConfig
+import com.example.readmymi.mqtt.MqttConnectionState
+import com.example.readmymi.mqtt.MqttCredentialStore
+import com.example.readmymi.mqtt.MqttCredentials
+import com.example.readmymi.mqtt.MqttOutboxRepository
+import com.example.readmymi.mqtt.MqttPublisher
+import com.example.readmymi.mqtt.MqttStatusSnapshot
+import com.example.readmymi.mqtt.MqttTestResult
+import com.example.readmymi.mqtt.MqttTrustMode
+import com.example.readmymi.mqtt.PahoMqttTransport
+import com.example.readmymi.mqtt.RoomMqttOutboxRepository
 import com.example.readmymi.widget.WidgetUpdater
 
 class SensorForegroundService : Service() {
@@ -42,6 +57,42 @@ class SensorForegroundService : Service() {
         val liveSensorData = kotlinx.coroutines.flow.MutableStateFlow<SensorData?>(null)
         val discoveredDevices = kotlinx.coroutines.flow.MutableStateFlow<Map<String, SensorData>>(emptyMap())
         val serviceStatus = kotlinx.coroutines.flow.MutableStateFlow("Initializing...")
+        val mqttStatus = kotlinx.coroutines.flow.MutableStateFlow(MqttStatusSnapshot(MqttConnectionState.Disabled))
+
+        @Volatile
+        private var activeInstance: SensorForegroundService? = null
+
+        suspend fun runMqttTestPublish(
+            context: Context,
+            config: MqttConfig,
+            credentials: MqttCredentials,
+            latestReading: SensorData?
+        ): MqttTestResult = withContext(Dispatchers.IO) {
+            val runningService = activeInstance
+            if (runningService != null && runningService::mqttPublisher.isInitialized) {
+                return@withContext runningService.mqttPublisher.testPublish(config, credentials, latestReading)
+            }
+            val tempScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val tempPublisher = MqttPublisher(
+                scope = tempScope,
+                configProvider = { config },
+                credentialsProvider = { credentials },
+                outbox = object : MqttOutboxRepository {
+                    override suspend fun insert(entry: MqttOutboxEntity): Long = 0L
+                    override suspend fun insertAll(entries: List<MqttOutboxEntity>) = Unit
+                    override suspend fun getOldestBatch(limit: Int): List<MqttOutboxEntity> = emptyList()
+                    override suspend fun deleteByIds(ids: List<Long>) = Unit
+                    override suspend fun count(): Int = 0
+                    override suspend fun trimToMaxRows(maxRows: Int) = Unit
+                },
+                transportFactory = { PahoMqttTransport({}, {}) }
+            )
+            try {
+                tempPublisher.testPublish(config, credentials, latestReading)
+            } finally {
+                tempScope.cancel()
+            }
+        }
 
         fun findGapInTimestamps(recentTimestamps: List<Long>, incomingTimestamp: Long): Pair<Long, Long>? {
             if (recentTimestamps.isEmpty()) {
@@ -88,6 +139,8 @@ class SensorForegroundService : Service() {
     
     private lateinit var database: SensorDatabase
     private lateinit var prefs: PrefsManager
+    private lateinit var mqttCredentialStore: MqttCredentialStore
+    private lateinit var mqttPublisher: MqttPublisher
     private val lastDbSaveMap = ConcurrentHashMap<String, Long>() // Throttle DB saves
     private val lastSaveWasCachedMap = ConcurrentHashMap<String, Boolean>()
     private val dbSaveBuffer = java.util.concurrent.ConcurrentLinkedQueue<SensorEntity>()
@@ -119,6 +172,7 @@ class SensorForegroundService : Service() {
             collectJob?.cancel()
             collectJob = null
             bluetoothSensorManager.stopScanning()
+            mqttPublisher.stopSync()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } else {
@@ -136,6 +190,7 @@ class SensorForegroundService : Service() {
                 isServiceRunningFlow.value = true
                 startForegroundService()
                 WidgetUpdater.requestUpdate(this, force = true)
+                mqttPublisher.start()
                 scanLoopJob?.cancel()
                 scanLoopJob = serviceScope.launch {
                     runServiceLoop()
@@ -150,10 +205,18 @@ class SensorForegroundService : Service() {
                     }
                 }
             } else {
+                mqttPublisher.start()
                 scanLoopJob?.cancel()
                 scanLoopJob = serviceScope.launch {
                     runServiceLoop()
                 }
+            }
+        } else if (intent?.action == "MQTT_RELOAD_CONFIG") {
+            if (isServiceRunning) {
+                mqttPublisher.reloadConfig()
+            } else {
+                stopSelf(startId)
+                return START_NOT_STICKY
             }
         } else if (intent?.action == "UPDATE_NOTIFICATION") {
             if (isServiceRunning) {
@@ -185,7 +248,36 @@ class SensorForegroundService : Service() {
 
         database = SensorDatabase.getDatabase(this)
         prefs = PrefsManager(this)
-        
+        mqttCredentialStore = MqttCredentialStore(this)
+        mqttPublisher = MqttPublisher(
+            scope = serviceScope,
+            configProvider = {
+                MqttConfig(
+                    enabled = prefs.mqttEnabled,
+                    consentGranted = prefs.mqttConsentGranted,
+                    host = prefs.mqttHost,
+                    port = prefs.mqttPort,
+                    topicPrefix = prefs.mqttTopicPrefix,
+                    publishIntervalSeconds = prefs.mqttPublishIntervalSeconds,
+                    trustMode = MqttTrustMode.fromPrefValue(prefs.mqttTrustMode),
+                    customCaPem = mqttCredentialStore.loadCustomCaPem(),
+                    clientId = prefs.mqttClientId
+                )
+            },
+            credentialsProvider = { mqttCredentialStore.loadCredentials() },
+            outbox = RoomMqttOutboxRepository(database.mqttOutboxDao()),
+            transportFactory = { PahoMqttTransport(::acquireWakeLock, ::releaseWakeLock) },
+            networkMonitor = AndroidMqttNetworkMonitor(this),
+            onAcquireWakeLock = ::acquireWakeLock,
+            onReleaseWakeLock = ::releaseWakeLock
+        )
+        serviceScope.launch {
+            mqttPublisher.status.collect { snapshot ->
+                mqttStatus.value = snapshot
+            }
+        }
+        activeInstance = this
+
         bluetoothSensorManager = BluetoothSensorManager(this)
 
 
@@ -482,6 +574,7 @@ class SensorForegroundService : Service() {
         
         updateLiveNotification(data)
         throttleSaveToDb(data)
+        mqttPublisher.onSensorReading(data)
         WidgetUpdater.requestUpdate(this)
     }
 
@@ -600,6 +693,7 @@ class SensorForegroundService : Service() {
                 )
             }
             database.sensorDao().insertAll(entities)
+            mqttPublisher.onHistorySynced(history)
         } catch (e: Exception) {
             AppLogger.log("Service", "Failed to save history: ${e.message}")
         }
@@ -710,6 +804,9 @@ class SensorForegroundService : Service() {
 
     override fun onDestroy() {
         flushDbBufferSync()
+        mqttPublisher.stopSync()
+        activeInstance = null
+        mqttStatus.value = MqttStatusSnapshot(MqttConnectionState.Disabled)
         super.onDestroy()
         isServiceRunning = false
         isServiceRunningFlow.value = false

@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 enum class OnboardingStage {
     WELCOME,
     PERMISSIONS,
+    PRIVACY_CONSENT,
     RADAR
 }
 
@@ -120,6 +121,18 @@ fun OnboardingScreen(
                     OnboardingStage.PERMISSIONS -> {
                         PermissionPrimerCard(
                             onAllGranted = {
+                                stage = OnboardingStage.PRIVACY_CONSENT
+                            }
+                        )
+                    }
+
+                    OnboardingStage.PRIVACY_CONSENT -> {
+                        PrivacyConsentContent(
+                            onContinue = { consentGranted ->
+                                prefs.mqttConsentGranted = consentGranted
+                                if (!consentGranted) {
+                                    prefs.mqttEnabled = false
+                                }
                                 stage = OnboardingStage.RADAR
                                 viewModel.startService()
                             }
@@ -302,7 +315,7 @@ private fun WelcomeContent(
             )
 
             Text(
-                text = "Track temperature and humidity passively from your Bluetooth thermometers with zero cloud connection and total privacy.",
+                text = "Track temperature and humidity passively from your Bluetooth thermometers with local storage by default and optional opt-in MQTT.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -316,8 +329,8 @@ private fun WelcomeContent(
         ) {
             ValuePropItem(
                 icon = Icons.Default.Lock,
-                title = "100% Offline & Private",
-                description = "Your climate history never leaves your device. No cloud accounts, no analytics, no internet permissions."
+                title = "Offline-First & Private",
+                description = "Your climate history stays on your device by default. Optional TLS MQTT publishing is OFF unless you explicitly opt in."
             )
             ValuePropItem(
                 icon = Icons.Default.BatterySaver,
@@ -345,6 +358,114 @@ private fun WelcomeContent(
                 Text("Get Started", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivacyConsentContent(
+    onContinue: (consentGranted: Boolean) -> Unit
+) {
+    var optInChecked by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Network & Privacy Consent",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "ReadMyMi stores all readings locally in Room by default and makes zero network connections unless you enable MQTT publishing.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudUpload,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Optional MQTT Publishing (Default: OFF)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text(
+                        text = "Only if you opt in and configure a broker in Settings, ReadMyMi will transmit over TLS (port 8883):\n" +
+                            "• Sensor MAC address\n" +
+                            "• Temperature (°C), humidity (%), and battery (%)\n" +
+                            "• Reading timestamp (UTC)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Broker credentials are encrypted with Android Keystore and never logged.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Checkbox(
+                        checked = optInChecked,
+                        onCheckedChange = { optInChecked = it }
+                    )
+                    Text(
+                        text = "I consent to optional encrypted MQTT publishing when I enable and configure a broker in Settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { onContinue(optInChecked) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(
+                    text = if (optInChecked) "Continue (MQTT Opt-In Granted)" else "Continue Offline Only",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

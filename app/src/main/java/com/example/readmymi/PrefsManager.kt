@@ -2,6 +2,7 @@ package com.example.readmymi
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.UUID
 
 class PrefsManager(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("ReadMyMiPrefs", Context.MODE_PRIVATE)
@@ -152,4 +153,42 @@ class PrefsManager(context: Context) {
     fun setLastHistorySyncTimestamp(mac: String, timestamp: Long) {
         prefs.edit().putLong("last_history_sync_$mac", timestamp).apply()
     }
+
+    var mqttEnabled: Boolean
+        get() = prefs.getBoolean("mqtt_enabled", false)
+        set(value) = prefs.edit().putBoolean("mqtt_enabled", value).apply()
+
+    var mqttConsentGranted: Boolean
+        get() = prefs.getBoolean("mqtt_consent_granted", false)
+        set(value) = prefs.edit().putBoolean("mqtt_consent_granted", value).apply()
+
+    var mqttHost: String
+        get() = prefs.getString("mqtt_host", "") ?: ""
+        set(value) = prefs.edit().putString("mqtt_host", value.trim()).apply()
+
+    var mqttPort: Int
+        get() = prefs.getInt("mqtt_port", 8883)
+        set(value) = prefs.edit().putInt("mqtt_port", value).apply()
+
+    var mqttTopicPrefix: String
+        get() = prefs.getString("mqtt_topic_prefix", "readmymi") ?: "readmymi"
+        set(value) = prefs.edit().putString("mqtt_topic_prefix", value.trim()).apply()
+
+    var mqttPublishIntervalSeconds: Int
+        get() = prefs.getInt("mqtt_publish_interval_seconds", 60)
+        set(value) = prefs.edit().putInt("mqtt_publish_interval_seconds", value).apply()
+
+    var mqttTrustMode: String
+        get() = prefs.getString("mqtt_trust_mode", "system") ?: "system"
+        set(value) = prefs.edit().putString("mqtt_trust_mode", value).apply()
+
+    var mqttClientId: String
+        get() {
+            val existing = prefs.getString("mqtt_client_id", "") ?: ""
+            if (existing.isNotBlank()) return existing
+            val generated = "readmymi-${UUID.randomUUID().toString().take(8)}"
+            prefs.edit().putString("mqtt_client_id", generated).apply()
+            return generated
+        }
+        set(value) = prefs.edit().putString("mqtt_client_id", value.trim()).apply()
 }

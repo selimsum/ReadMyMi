@@ -141,7 +141,7 @@ fun PermissionPrimerCard(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "ReadMyMi runs 100% offline. We request only the permissions needed to talk directly to your Bluetooth hardware.",
+            text = "ReadMyMi runs offline by default. Bluetooth is required to read your sensor; network access is only used if you explicitly opt in to MQTT publishing.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -8,9 +8,10 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [SensorEntity::class], version = 3, exportSchema = true)
+@Database(entities = [SensorEntity::class, MqttOutboxEntity::class], version = 4, exportSchema = true)
 abstract class SensorDatabase : RoomDatabase() {
     abstract fun sensorDao(): SensorDao
+    abstract fun mqttOutboxDao(): MqttOutboxDao
 
     companion object {
         @Volatile
@@ -43,6 +44,21 @@ abstract class SensorDatabase : RoomDatabase() {
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sensor_data_macAddress_timestamp ON sensor_data(macAddress, timestamp)")
         }
 
+        val MIGRATION_3_4 = Migration(3, 4) { db ->
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `mqtt_outbox` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`macAddress` TEXT NOT NULL, " +
+                    "`temperature` REAL NOT NULL, " +
+                    "`humidity` REAL NOT NULL, " +
+                    "`battery` INTEGER NOT NULL, " +
+                    "`timestamp` INTEGER NOT NULL, " +
+                    "`isCachedReading` INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_mqtt_outbox_macAddress_timestamp` ON `mqtt_outbox` (`macAddress`, `timestamp`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_mqtt_outbox_timestamp` ON `mqtt_outbox` (`timestamp`)")
+        }
+
         @VisibleForTesting
         internal fun setTestInstance(instance: SensorDatabase?) {
             INSTANCE = instance
@@ -55,7 +71,7 @@ abstract class SensorDatabase : RoomDatabase() {
                     context.applicationContext,
                     SensorDatabase::class.java,
                     "sensor_database"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                  .build()
                 INSTANCE = instance
                 instance
