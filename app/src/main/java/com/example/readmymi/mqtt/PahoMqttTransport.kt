@@ -2,7 +2,7 @@ package com.example.readmymi.mqtt
 
 import com.example.readmymi.AppLogger
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.eclipse.paho.client.mqttv3.IMqttActionListener
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
 import org.eclipse.paho.client.mqttv3.IMqttToken
@@ -13,10 +13,12 @@ import org.eclipse.paho.client.mqttv3.MqttMessage
 import org.eclipse.paho.client.mqttv3.MqttPingSender
 import org.eclipse.paho.client.mqttv3.internal.ClientComms
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
+import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HttpsURLConnection
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -34,16 +36,29 @@ class PahoMqttTransport(
         internal fun sanitizeError(t: Throwable?, credentials: MqttCredentials? = null): String {
             if (t == null) return "Unknown MQTT error"
             val name = t.javaClass.simpleName
-            var msg = t.message?.trim().orEmpty()
+            val msg = t.message?.trim().orEmpty()
+            val cause = t.cause
+            val base = if (msg.isNotEmpty()) "$name: $msg" else name
+            var formatted = if (cause != null && cause !== t) {
+                val rootCause = generateSequence(cause) { next ->
+                    next.cause?.takeIf { it !== next }
+                }.last()
+                val causeName = rootCause.javaClass.simpleName
+                val causeMsg = rootCause.message?.trim().orEmpty()
+                val causePart = if (causeMsg.isNotEmpty()) "$causeName: $causeMsg" else causeName
+                if (!base.contains(causePart)) "$base (cause: $causePart)" else base
+            } else {
+                base
+            }
             if (credentials != null) {
                 if (credentials.username.isNotEmpty()) {
-                    msg = msg.replace(credentials.username, "[redacted]")
+                    formatted = formatted.replace(credentials.username, "[redacted]")
                 }
                 if (credentials.password.isNotEmpty()) {
-                    msg = msg.replace(credentials.password, "[redacted]")
+                    formatted = formatted.replace(credentials.password, "[redacted]")
                 }
             }
-            return if (msg.isNotEmpty()) "$name: $msg" else name
+            return formatted
         }
     }
 
@@ -89,7 +104,11 @@ class PahoMqttTransport(
             keepAliveInterval = KEEP_ALIVE_SECONDS
             connectionTimeout = 20
             maxInflight = 20
-            isHttpsHostnameVerificationEnabled = true
+            // Keep Paho's SNIHostName intact on Android Conscrypt (Paho 1.2.5's
+            // isHttpsHostnameVerificationEnabled overwrites SSLParameters and strips SNI),
+            // while still verifying server certificate hostnames via HostnameVerifier.
+            isHttpsHostnameVerificationEnabled = false
+            sslHostnameVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
             socketFactory = MqttTlsFactory.createSocketFactory(config.trustMode, config.customCaPem)
             if (credentials.username.isNotEmpty()) {
                 userName = credentials.username
@@ -101,8 +120,8 @@ class PahoMqttTransport(
         }
 
         try {
-            withTimeout(CONNECT_TIMEOUT_MS) {
-                awaitToken(asyncClient.connect(options, null, null), credentials)
+            awaitAction(CONNECT_TIMEOUT_MS, "connect", credentials) { listener ->
+                asyncClient.connect(options, null, listener)
             }
         } catch (e: Throwable) {
             close()
@@ -124,8 +143,8 @@ class PahoMqttTransport(
             this.qos = qos
             isRetained = retained
         }
-        withTimeout(PUBLISH_TIMEOUT_MS) {
-            awaitToken(activeClient.publish(topic, message), lastCredentials)
+        awaitAction(PUBLISH_TIMEOUT_MS, "publish", lastCredentials) { listener ->
+            activeClient.publish(topic, message, null, listener)
         }
     }
 
@@ -133,8 +152,8 @@ class PahoMqttTransport(
         val activeClient = client ?: return
         if (!activeClient.isConnected) return
         try {
-            withTimeout(DISCONNECT_TIMEOUT_MS) {
-                awaitToken(activeClient.disconnect(quiesceTimeoutMs, null, null), lastCredentials)
+            awaitAction(DISCONNECT_TIMEOUT_MS, "disconnect", lastCredentials) { listener ->
+                activeClient.disconnect(quiesceTimeoutMs, null, listener)
             }
         } catch (e: Throwable) {
             AppLogger.log("MQTT", "Disconnect notice: ${sanitizeError(e, lastCredentials)}")
@@ -159,23 +178,38 @@ class PahoMqttTransport(
         }
     }
 
-    private suspend fun awaitToken(
-        token: IMqttToken,
-        credentials: MqttCredentials?
+    private suspend fun awaitAction(
+        timeoutMs: Long,
+        operationName: String,
+        credentials: MqttCredentials?,
+        block: (IMqttActionListener) -> Unit
     ) {
-        suspendCancellableCoroutine<Unit> { cont ->
-            token.actionCallback = object : IMqttActionListener {
-                override fun onSuccess(asyncActionToken: IMqttToken?) {
-                    if (cont.isActive) cont.resume(Unit)
-                }
+        val completed = withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine<Unit> { cont ->
+                val listener = object : IMqttActionListener {
+                    override fun onSuccess(asyncActionToken: IMqttToken?) {
+                        if (cont.isActive) cont.resume(Unit)
+                    }
 
-                override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                    override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
+                        if (cont.isActive) {
+                            val err = exception ?: IllegalStateException("MQTT $operationName failed")
+                            cont.resumeWithException(RuntimeException(sanitizeError(err, credentials), err))
+                        }
+                    }
+                }
+                try {
+                    block(listener)
+                } catch (e: Throwable) {
                     if (cont.isActive) {
-                        val err = exception ?: IllegalStateException("MQTT operation failed")
-                        cont.resumeWithException(RuntimeException(sanitizeError(err, credentials), err))
+                        cont.resumeWithException(RuntimeException(sanitizeError(e, credentials), e))
                     }
                 }
             }
+            true
+        }
+        if (completed == null) {
+            throw SocketTimeoutException("MQTT $operationName timed out after ${timeoutMs / 1000}s")
         }
     }
 

@@ -3,15 +3,21 @@ package com.example.readmymi.mqtt
 import com.example.readmymi.SensorData
 import com.example.readmymi.data.MqttOutboxEntity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.eclipse.paho.client.mqttv3.MqttException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLHandshakeException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MqttPublisherTest {
@@ -387,5 +393,83 @@ class MqttPublisherTest {
         assertEquals(1, transport.disconnectCount)
         assertEquals(1, transport.closeCount)
         assertEquals(MqttConnectionState.Disabled, publisher.status.value.state)
+    }
+
+    @Test
+    fun `connect timeouts transition to Reconnecting and recover on retry`() = runTest {
+        var attemptCount = 0
+        val thirdTransport = FakeTransport()
+        val timeoutTransport = object : MqttTransport {
+            override val isConnected: Boolean = false
+            override suspend fun connect(
+                config: MqttConfig,
+                credentials: MqttCredentials,
+                lwtTopic: String,
+                lwtPayload: ByteArray,
+                onConnectionLost: (String) -> Unit
+            ) {
+                attemptCount++
+                when (attemptCount) {
+                    1 -> withTimeout(10L) { delay(5_000L) } // throws TimeoutCancellationException
+                    2 -> throw SocketTimeoutException("MQTT connect timed out after 25s")
+                }
+            }
+            override suspend fun publish(topic: String, payload: ByteArray, qos: Int, retained: Boolean) = Unit
+            override suspend fun disconnect(quiesceTimeoutMs: Long) = Unit
+            override fun close() = Unit
+        }
+
+        val logs = mutableListOf<String>()
+        val publisher = MqttPublisher(
+            scope = backgroundScope,
+            configProvider = { sampleConfig() },
+            credentialsProvider = { MqttCredentials("test_user", "test_pass") },
+            outbox = FakeOutboxRepository(),
+            transportFactory = {
+                if (attemptCount < 2) timeoutTransport else thirdTransport
+            },
+            backoff = ReconnectBackoff(initialDelayMs = 500L, maxDelayMs = 500L, jitterFactor = 0.0),
+            networkMonitor = FakeNetworkMonitor(true),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            logger = { logs.add(it) }
+        )
+
+        publisher.start()
+        advanceTimeBy(20L)
+        runCurrent()
+        assertTrue(publisher.status.value.state is MqttConnectionState.Reconnecting)
+
+        // Second attempt fails with SocketTimeoutException
+        advanceTimeBy(500L)
+        runCurrent()
+        assertTrue(publisher.status.value.state is MqttConnectionState.Reconnecting)
+        assertTrue(publisher.status.value.lastError.orEmpty().contains("timed out"))
+
+        // Third attempt succeeds
+        advanceTimeBy(500L)
+        runCurrent()
+        assertTrue(thirdTransport.isConnected)
+        assertTrue(publisher.status.value.state is MqttConnectionState.Connected)
+        assertTrue(logs.any { it.contains("Connecting to broker.emqx.example.com:8883") })
+    }
+
+    @Test
+    fun `PahoMqttTransport sanitizeError extracts nested root cause and redacts credentials`() {
+        val creds = MqttCredentials("alice_secret", "pass_secret_123")
+        val sslErr = MqttException(
+            MqttException.REASON_CODE_CLIENT_EXCEPTION.toInt(),
+            SSLHandshakeException("Chain validation failed for alice_secret using pass_secret_123")
+        )
+        val sanitizedSsl = PahoMqttTransport.sanitizeError(sslErr, creds)
+        assertTrue(sanitizedSsl.contains("SSLHandshakeException"))
+        assertFalse(sanitizedSsl.contains("alice_secret"))
+        assertFalse(sanitizedSsl.contains("pass_secret_123"))
+
+        val dnsErr = MqttException(
+            MqttException.REASON_CODE_SERVER_CONNECT_ERROR.toInt(),
+            UnknownHostException("Unable to resolve host")
+        )
+        val sanitizedDns = PahoMqttTransport.sanitizeError(dnsErr, creds)
+        assertTrue(sanitizedDns.contains("UnknownHostException: Unable to resolve host"))
     }
 }

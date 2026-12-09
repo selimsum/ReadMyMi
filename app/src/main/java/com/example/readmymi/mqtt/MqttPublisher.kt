@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -227,6 +228,7 @@ class MqttPublisher(
 
         val tempTransport = transportFactory()
         val testConfig = config.copy(clientId = "${config.clientId}-test")
+        logger("Testing TLS publish to ${testConfig.host}:${testConfig.port}...")
         return try {
             onAcquireWakeLock()
             val now = clock()
@@ -357,6 +359,7 @@ class MqttPublisher(
             }
 
             _status.update { it.copy(state = MqttConnectionState.Connecting) }
+            logger("Connecting to ${config.host}:${config.port} (TLS, trust=${config.trustMode.prefValue})...")
             val transport = transportFactory()
             val credentials = credentialsProvider()
             val connectionLostChannel = Channel<String>(Channel.CONFLATED)
@@ -414,6 +417,11 @@ class MqttPublisher(
                 publishMutex.withLock {
                     drainOutboxLocked(config)
                 }
+            } catch (e: TimeoutCancellationException) {
+                transport.close()
+                val safeErr = sanitizeMessage(e.message ?: "MQTT connection timed out", credentials)
+                logger("MQTT connection timed out: $safeErr")
+                _status.update { it.copy(lastError = safeErr) }
             } catch (e: CancellationException) {
                 transport.close()
                 throw e
