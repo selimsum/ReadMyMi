@@ -5,6 +5,10 @@ import android.content.SharedPreferences
 import java.util.UUID
 
 class PrefsManager(context: Context) {
+    companion object {
+        const val MQTT_PUBLISH_INTERVAL_MATCH_SCAN = 0
+    }
+
     private val prefs: SharedPreferences = context.getSharedPreferences("ReadMyMiPrefs", Context.MODE_PRIVATE)
 
 
@@ -177,6 +181,13 @@ class PrefsManager(context: Context) {
     var mqttPublishIntervalSeconds: Int
         get() = prefs.getInt("mqtt_publish_interval_seconds", 60)
         set(value) = prefs.edit().putInt("mqtt_publish_interval_seconds", value).apply()
+
+    val effectiveMqttPublishIntervalSeconds: Int
+        get() = if (mqttPublishIntervalSeconds == MQTT_PUBLISH_INTERVAL_MATCH_SCAN) {
+            scanIntervalSeconds.coerceAtLeast(15)
+        } else {
+            mqttPublishIntervalSeconds
+        }
 
     var mqttTrustMode: String
         get() = prefs.getString("mqtt_trust_mode", "system") ?: "system"

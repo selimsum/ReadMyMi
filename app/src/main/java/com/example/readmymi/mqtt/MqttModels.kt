@@ -27,6 +27,7 @@ data class MqttConfig(
     val port: Int = 8883,
     val topicPrefix: String = MqttPayloadSerializer.DEFAULT_TOPIC_PREFIX,
     val publishIntervalSeconds: Int = 60,
+    val matchScanInterval: Boolean = false,
     val trustMode: MqttTrustMode = MqttTrustMode.SYSTEM,
     val customCaPem: String = "",
     val clientId: String = "readmymi-android"
@@ -48,7 +49,7 @@ data class MqttConfig(
     override fun toString(): String {
         return "MqttConfig(enabled=$enabled, consentGranted=$consentGranted, host=${host.trim()}, port=$port, " +
             "topicPrefix=${sanitizedTopicPrefix()}, publishIntervalSeconds=$publishIntervalSeconds, " +
-            "trustMode=$trustMode, hasCustomCa=${customCaPem.isNotBlank()}, clientId=$clientId)"
+            "matchScanInterval=$matchScanInterval, trustMode=$trustMode, hasCustomCa=${customCaPem.isNotBlank()}, clientId=$clientId)"
     }
 }
 

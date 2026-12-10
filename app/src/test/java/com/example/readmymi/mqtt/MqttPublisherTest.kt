@@ -472,4 +472,83 @@ class MqttPublisherTest {
         val sanitizedDns = PahoMqttTransport.sanitizeError(dnsErr, creds)
         assertTrue(sanitizedDns.contains("UnknownHostException: Unable to resolve host"))
     }
+
+    @Test
+    fun `matchScanInterval publishes first reading per scan cycle immediately and throttles duplicates within same scan`() = runTest {
+        val transport = FakeTransport()
+        val outbox = FakeOutboxRepository()
+        var now = 100_000L
+        val config = sampleConfig().copy(publishIntervalSeconds = 900, matchScanInterval = true)
+
+        val publisher = MqttPublisher(
+            scope = backgroundScope,
+            configProvider = { config },
+            credentialsProvider = { MqttCredentials("test_user", "test_pass") },
+            outbox = outbox,
+            transportFactory = { transport },
+            networkMonitor = FakeNetworkMonitor(true),
+            clock = { now },
+            ioDispatcher = StandardTestDispatcher(testScheduler)
+        )
+
+        publisher.start()
+        advanceTimeBy(100)
+        runCurrent()
+        assertTrue(transport.isConnected)
+
+        // Scan 1: first reading publishes immediately; second reading 5s later in same scan is throttled
+        publisher.onScanCycleStarted()
+        publisher.onSensorReading(SensorData("AA:BB:CC:DD:EE:FF", temperature = 22.0, humidity = 45.0, battery = 90, timestamp = now))
+        now += 5_000L
+        publisher.onSensorReading(SensorData("AA:BB:CC:DD:EE:FF", temperature = 22.1, humidity = 45.0, battery = 90, timestamp = now))
+        advanceTimeBy(100)
+        runCurrent()
+
+        assertEquals(1, transport.published.count { it.topic.endsWith("/state") })
+
+        // Scan 2 starts: even if <900s elapsed (e.g. manual refresh or clock drift), next reading publishes immediately
+        now += 850_000L
+        publisher.onScanCycleStarted()
+        publisher.onSensorReading(SensorData("AA:BB:CC:DD:EE:FF", temperature = 22.5, humidity = 46.0, battery = 89, timestamp = now))
+        advanceTimeBy(100)
+        runCurrent()
+
+        assertEquals(2, transport.published.count { it.topic.endsWith("/state") })
+    }
+
+    @Test
+    fun `fixed publishInterval ignores onScanCycleStarted`() = runTest {
+        val transport = FakeTransport()
+        val outbox = FakeOutboxRepository()
+        var now = 100_000L
+        val config = sampleConfig().copy(publishIntervalSeconds = 300, matchScanInterval = false)
+
+        val publisher = MqttPublisher(
+            scope = backgroundScope,
+            configProvider = { config },
+            credentialsProvider = { MqttCredentials("test_user", "test_pass") },
+            outbox = outbox,
+            transportFactory = { transport },
+            networkMonitor = FakeNetworkMonitor(true),
+            clock = { now },
+            ioDispatcher = StandardTestDispatcher(testScheduler)
+        )
+
+        publisher.start()
+        advanceTimeBy(100)
+        runCurrent()
+
+        publisher.onScanCycleStarted()
+        publisher.onSensorReading(SensorData("AA:BB:CC:DD:EE:FF", temperature = 22.0, humidity = 45.0, battery = 90, timestamp = now))
+        advanceTimeBy(100)
+        runCurrent()
+
+        now += 60_000L
+        publisher.onScanCycleStarted()
+        publisher.onSensorReading(SensorData("AA:BB:CC:DD:EE:FF", temperature = 22.2, humidity = 45.0, battery = 90, timestamp = now))
+        advanceTimeBy(100)
+        runCurrent()
+
+        assertEquals(1, transport.published.count { it.topic.endsWith("/state") })
+    }
 }

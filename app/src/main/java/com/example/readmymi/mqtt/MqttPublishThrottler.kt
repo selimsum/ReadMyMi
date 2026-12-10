@@ -40,6 +40,10 @@ class MqttPublishThrottler {
         }
     }
 
+    fun resetPublishWindow() {
+        lastAcceptedMs.clear()
+    }
+
     fun reset() {
         lastAcceptedMs.clear()
         latestStateTs.clear()

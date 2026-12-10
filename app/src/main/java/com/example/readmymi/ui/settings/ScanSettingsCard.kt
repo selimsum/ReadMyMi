@@ -19,7 +19,10 @@ import com.example.readmymi.ui.SettingsCard
 
 /** Scanning card: interval, offline-timeout override, history-sync mode. */
 @Composable
-fun ScanSettingsCard(prefs: PrefsManager) {
+fun ScanSettingsCard(
+    prefs: PrefsManager,
+    onScanIntervalChange: (Int) -> Unit = {}
+) {
     var scanInterval by remember { mutableStateOf(prefs.scanIntervalSeconds.toString()) }
     var offlineTimeout by remember { mutableStateOf(prefs.offlineTimeoutMinutes.toString()) }
     var offlineTimeoutOverride by remember { mutableStateOf(prefs.offlineTimeoutOverride) }
@@ -38,7 +41,11 @@ fun ScanSettingsCard(prefs: PrefsManager) {
                     900 -> "15 minutes"; else -> "$s seconds"
                 }
             },
-            onOptionSelected = { s -> scanInterval = s.toString(); prefs.scanIntervalSeconds = s }
+            onOptionSelected = { s ->
+                scanInterval = s.toString()
+                prefs.scanIntervalSeconds = s
+                onScanIntervalChange(s)
+            }
         )
         SwitchRow(
             label = "Override Offline Detection",

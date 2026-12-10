@@ -46,4 +46,22 @@ class MqttPublishThrottlerTest {
         assertFalse(throttler.isNewerForState(mac, 999L))
         assertTrue(throttler.isNewerForState(mac, 1001L))
     }
+
+    @Test
+    fun `resetPublishWindow reopens immediate publishing while preserving monotonic state timestamps`() {
+        val throttler = MqttPublishThrottler()
+        val mac = "AA:BB:CC:DD:EE:01"
+
+        assertTrue(throttler.shouldAcceptForPublish(SensorData(mac, temperature = 21.0, humidity = 45.0, battery = 90, timestamp = 100_000L), intervalSeconds = 900, nowMs = 100_000L))
+        throttler.markStatePublished(mac, 100_000L)
+        assertFalse(throttler.shouldAcceptForPublish(SensorData(mac, temperature = 21.1, humidity = 45.0, battery = 90, timestamp = 105_000L), intervalSeconds = 900, nowMs = 105_000L))
+
+        throttler.resetPublishWindow()
+
+        // Next scan cycle reading (even <900s later) is accepted immediately
+        assertTrue(throttler.shouldAcceptForPublish(SensorData(mac, temperature = 21.2, humidity = 45.0, battery = 90, timestamp = 200_000L), intervalSeconds = 900, nowMs = 200_000L))
+        // Monotonic state timestamp guard stays intact
+        assertFalse(throttler.isNewerForState(mac, 100_000L))
+        assertTrue(throttler.isNewerForState(mac, 200_000L))
+    }
 }

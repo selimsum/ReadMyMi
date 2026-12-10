@@ -136,6 +136,13 @@ class MqttPublisher(
         _status.update { it.copy(state = MqttConnectionState.Disabled, lastError = null) }
     }
 
+    fun onScanCycleStarted() {
+        val config = configProvider()
+        if (config.enabled && config.consentGranted && config.matchScanInterval) {
+            throttler.resetPublishWindow()
+        }
+    }
+
     fun onSensorReading(data: SensorData) {
         val config = configProvider()
         if (!config.enabled || !config.consentGranted) return

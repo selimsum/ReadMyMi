@@ -46,6 +46,7 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     var tempUnit by remember { mutableStateOf(prefs.tempUnit) }
+    var scanIntervalSeconds by remember { mutableStateOf(prefs.scanIntervalSeconds) }
 
     BackHandler { onBack() }
 
@@ -79,7 +80,12 @@ fun SettingsScreen(
                     onRunSetupWizard = onRunSetupWizard
                 )
             }
-            item { ScanSettingsCard(prefs) }
+            item {
+                ScanSettingsCard(
+                    prefs = prefs,
+                    onScanIntervalChange = { scanIntervalSeconds = it }
+                )
+            }
             item {
                 DisplaySettingsCard(
                     prefs = prefs,
@@ -89,7 +95,7 @@ fun SettingsScreen(
             }
             item { AlertSettingsCard(prefs = prefs, tempUnit = tempUnit) }
             item { DataSettingsCard(prefs) }
-            item { MqttSettingsCard(prefs) }
+            item { MqttSettingsCard(prefs = prefs, scanIntervalSeconds = scanIntervalSeconds) }
             item { DiagnosticsCard(prefs, lastMac) }
             item {
                 ServiceCard(

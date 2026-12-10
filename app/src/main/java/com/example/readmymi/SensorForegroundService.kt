@@ -258,7 +258,8 @@ class SensorForegroundService : Service() {
                     host = prefs.mqttHost,
                     port = prefs.mqttPort,
                     topicPrefix = prefs.mqttTopicPrefix,
-                    publishIntervalSeconds = prefs.mqttPublishIntervalSeconds,
+                    publishIntervalSeconds = prefs.effectiveMqttPublishIntervalSeconds,
+                    matchScanInterval = prefs.mqttPublishIntervalSeconds == PrefsManager.MQTT_PUBLISH_INTERVAL_MATCH_SCAN,
                     trustMode = MqttTrustMode.fromPrefValue(prefs.mqttTrustMode),
                     customCaPem = mqttCredentialStore.loadCustomCaPem(),
                     clientId = prefs.mqttClientId
@@ -466,6 +467,7 @@ class SensorForegroundService : Service() {
         serviceStatus.value = "Scanning (15s)..."
         try {
             acquireWakeLock()
+            mqttPublisher.onScanCycleStarted()
             bluetoothSensorManager.startScanning(prefs.lastMac)
             kotlinx.coroutines.delay(15000)
         } catch (e: kotlinx.coroutines.CancellationException) {

@@ -79,7 +79,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-fun MqttSettingsCard(prefs: PrefsManager) {
+fun MqttSettingsCard(
+    prefs: PrefsManager,
+    scanIntervalSeconds: Int = prefs.scanIntervalSeconds
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialStore = remember { MqttCredentialStore(context) }
@@ -194,13 +197,16 @@ fun MqttSettingsCard(prefs: PrefsManager) {
 
     fun buildCurrentConfig(consentOverride: Boolean = mqttConsentGranted): MqttConfig {
         val parsedPort = portText.trim().toIntOrNull() ?: 8883
+        val isMatchScan = publishInterval == PrefsManager.MQTT_PUBLISH_INTERVAL_MATCH_SCAN
+        val effectiveInterval = if (isMatchScan) scanIntervalSeconds.coerceAtLeast(15) else publishInterval
         return MqttConfig(
             enabled = mqttEnabled,
             consentGranted = consentOverride,
             host = host.trim(),
             port = parsedPort,
             topicPrefix = MqttPayloadSerializer.normalizePrefix(topicPrefix),
-            publishIntervalSeconds = publishInterval,
+            publishIntervalSeconds = effectiveInterval,
+            matchScanInterval = isMatchScan,
             trustMode = trustMode,
             customCaPem = customCaPem.trim(),
             clientId = prefs.mqttClientId
@@ -356,21 +362,23 @@ fun MqttSettingsCard(prefs: PrefsManager) {
 
         DropdownSelector(
             label = "Publish Interval",
-            options = listOf(15, 30, 60, 120, 300, 600),
+            options = listOf(PrefsManager.MQTT_PUBLISH_INTERVAL_MATCH_SCAN, 15, 30, 60, 120, 300, 600, 900),
             selectedOption = publishInterval,
             optionToString = { s ->
                 when (s) {
-                    15 -> "15 seconds"
-                    30 -> "30 seconds"
+                    PrefsManager.MQTT_PUBLISH_INTERVAL_MATCH_SCAN ->
+                        "Match scan interval (${formatIntervalLabel(scanIntervalSeconds)})"
                     60 -> "60 seconds (Default)"
-                    120 -> "2 minutes"
-                    300 -> "5 minutes"
-                    600 -> "10 minutes"
-                    else -> "$s seconds"
+                    else -> formatIntervalLabel(s)
                 }
             },
             onOptionSelected = { publishInterval = it }
         )
+        if (publishInterval == PrefsManager.MQTT_PUBLISH_INTERVAL_MATCH_SCAN) {
+            SettingsHint(
+                "Publishes the first live reading from each scan cycle immediately (currently every ${formatIntervalLabel(scanIntervalSeconds)})."
+            )
+        }
 
         DropdownSelector(
             label = "TLS Certificate Trust",
@@ -554,5 +562,13 @@ fun MqttSettingsCard(prefs: PrefsManager) {
                 }
             }
         )
+    }
+}
+
+private fun formatIntervalLabel(seconds: Int): String {
+    return when {
+        seconds == 60 -> "1 minute"
+        seconds >= 60 && seconds % 60 == 0 -> "${seconds / 60} minutes"
+        else -> "$seconds seconds"
     }
 }

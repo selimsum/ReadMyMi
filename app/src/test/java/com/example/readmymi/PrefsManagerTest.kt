@@ -213,4 +213,18 @@ class PrefsManagerTest {
         verify(editor).putInt("mqtt_publish_interval_seconds", 120)
         verify(editor).putString("mqtt_trust_mode", "custom_ca")
     }
+
+    @Test
+    fun `effectiveMqttPublishIntervalSeconds follows scanInterval when match scan mode is selected`() {
+        whenever(sharedPreferences.getInt(eq("mqtt_publish_interval_seconds"), eq(60)))
+            .thenReturn(PrefsManager.MQTT_PUBLISH_INTERVAL_MATCH_SCAN)
+        whenever(sharedPreferences.getInt(eq("scan_interval"), eq(300))).thenReturn(900)
+        assertEquals(900, prefsManager.effectiveMqttPublishIntervalSeconds)
+
+        whenever(sharedPreferences.getInt(eq("scan_interval"), eq(300))).thenReturn(5)
+        assertEquals(15, prefsManager.effectiveMqttPublishIntervalSeconds)
+
+        whenever(sharedPreferences.getInt(eq("mqtt_publish_interval_seconds"), eq(60))).thenReturn(120)
+        assertEquals(120, prefsManager.effectiveMqttPublishIntervalSeconds)
+    }
 }
